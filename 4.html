@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>UJAIN CHAT — Created by Adhyan Sarthak</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#06b6d4;--muted:#94a3b8;--me:#0ea5a4}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,"Noto Sans",sans-serif;background:linear-gradient(180deg,#001219 0%, #021627 100%);color:#e6eef3}
+    .app{max-width:900px;margin:28px auto;border-radius:12px;overflow:hidden;box-shadow:0 10px 30px rgba(2,6,23,.6)}
+    header{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;background:rgba(255,255,255,.03)}
+    header h1{font-size:18px;margin:0}
+    .meta{font-size:12px;color:var(--muted)}
+    .main{display:flex;height:72vh;background:var(--card)}
+    .sidebar{width:260px;border-right:1px solid rgba(255,255,255,.03);padding:12px}
+    .chat{flex:1;display:flex;flex-direction:column}
+    #messages{flex:1;padding:18px;overflow:auto;background:linear-gradient(180deg, rgba(0,0,0,0.02), transparent)}
+    .msg{max-width:70%;margin-bottom:10px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.03)}
+    .msg.me{margin-left:auto;background:linear-gradient(90deg,#064e56,#0ea5a4);color:#041014}
+    .metaSmall{font-size:11px;color:rgba(255,255,255,.6);display:block;margin-top:6px}
+    .composer{display:flex;padding:12px;border-top:1px solid rgba(255,255,255,.02);gap:8px}
+    .composer input[type="text"]{flex:1;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,.04);background:transparent;color:inherit}
+    .composer button{padding:10px 14px;border-radius:8px;background:var(--accent);border:none;color:#012;cursor:pointer}
+    .small{font-size:13px;color:var(--muted)}
+    label{display:block;margin:8px 0 6px;font-size:12px;color:var(--muted)}
+    .nameInput{width:100%;padding:8px;border-radius:6px;background:transparent;border:1px solid rgba(255,255,255,.03);color:inherit}
+    .note{margin-top:10px;font-size:12px;color:var(--muted)}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>UJAIN CHAT</h1>
+        <div class="meta">Simple local chat — Created by Adhyan Sarthak</div>
+      </div>
+      <div class="meta">Open this file in 2 tabs to test → same browser, same origin</div>
+    </header>
+
+    <div class="main">
+      <aside class="sidebar">
+        <div><label>Apna naam (display):</label>
+          <input id="displayName" class="nameInput" placeholder="Adhyan Sarthak" />
+        </div>
+        <div class="note">Tip: Doosre tab me alag naam daalo — dono messages aapas me dikhenge.</div>
+        <hr style="margin:12px 0;border:none;border-top:1px dashed rgba(255,255,255,.02)">
+        <div class="small">Status: <span id="status">Connected (local)</span></div>
+        <div style="margin-top:12px;font-size:12px;color:var(--muted)">LocalStorage based — works across tabs on same browser and same file origin. Not across different devices.</div>
+      </aside>
+
+      <section class="chat">
+        <div id="messages" aria-live="polite"></div>
+
+        <form id="form" class="composer" onsubmit="return false;">
+          <input id="msg" type="text" placeholder="Type message and press Send (or Enter)" autocomplete="off" />
+          <button id="send">Send</button>
+        </form>
+      </section>
+    </div>
+
+  </div>
+
+<script>
+(() => {
+  const STORAGE_KEY = 'ujain_chat_messages_v1';
+  const form = document.getElementById('form');
+  const msgInput = document.getElementById('msg');
+  const messagesEl = document.getElementById('messages');
+  const sendBtn = document.getElementById('send');
+  const displayNameEl = document.getElementById('displayName');
+
+  // Default name from localStorage or placeholder
+  displayNameEl.value = localStorage.getItem('ujain_display_name') || 'Adhyan Sarthak';
+
+  // Helpers
+  function nowISO() { return new Date().toISOString(); }
+  function formatTime(iso) {
+    const d = new Date(iso);
+    return d.toLocaleString();
+  }
+
+  function loadMessages() {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    try {
+      return raw ? JSON.parse(raw) : [];
+    } catch(e) { return []; }
+  }
+
+  function saveMessages(list) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  }
+
+  function renderAll() {
+    const list = loadMessages();
+    messagesEl.innerHTML = '';
+    list.forEach(m => renderOne(m));
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  function renderOne(m) {
+    const meName = displayNameEl.value || 'Me';
+    const el = document.createElement('div');
+    el.className = 'msg' + (m.from === meName ? ' me' : '');
+    el.innerHTML = `<strong>${escapeHtml(m.from)}</strong><div style="margin-top:6px">${escapeHtml(m.text)}</div><span class="metaSmall">${formatTime(m.ts)}</span>`;
+    messagesEl.appendChild(el);
+  }
+
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[c]));
+  }
+
+  // Send message
+  function sendMessage(text) {
+    const name = displayNameEl.value.trim() || 'Anonymous';
+    const msgObj = {from: name, text: text, ts: nowISO()};
+    const list = loadMessages();
+    list.push(msgObj);
+    saveMessages(list);
+
+    // To notify other tabs, update a "signal" key with time
+    localStorage.setItem('ujain_chat_signal', nowISO());
+
+    renderOne(msgObj);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  // Receive: listen to storage events
+  window.addEventListener('storage', (ev) => {
+    if (!ev.key) return;
+    // If messages key changed or signal changed -> re-render (safe)
+    if (ev.key === STORAGE_KEY || ev.key === 'ujain_chat_signal') {
+      renderAll();
+    }
+    // If display name changed in other tab, no action (local only)
+  });
+
+  // UI events
+  sendBtn.addEventListener('click', () => {
+    const t = msgInput.value.trim();
+    if (!t) return;
+    sendMessage(t);
+    msgInput.value = '';
+    msgInput.focus();
+  });
+
+  msgInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendBtn.click();
+    }
+  });
+
+  displayNameEl.addEventListener('change', () => {
+    localStorage.setItem('ujain_display_name', displayNameEl.value);
+  });
+
+  // initial render
+  renderAll();
+
+  // Tiny UX: focus
+  msgInput.focus();
+
+})();
+</script>
+</body>
+</html>
